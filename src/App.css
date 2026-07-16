@@ -48,10 +48,25 @@ main,
 }
 
 .nav-brand {
-  font-size: 1.05rem;
-  font-weight: 700;
-  letter-spacing: -0.02em;
+  --nav-logo-h: 1.85rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
   justify-self: start;
+}
+
+.nav-mark {
+  width: var(--nav-logo-h);
+  height: var(--nav-logo-h);
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.nav-wordmark {
+  height: calc(var(--nav-logo-h) * 0.82);
+  width: auto;
+  object-fit: contain;
+  flex-shrink: 0;
 }
 
 .nav-links {
@@ -86,7 +101,7 @@ main,
   position: fixed;
   z-index: 30;
   left: calc(var(--pad) * 0.5);
-  bottom: 2rem;
+  bottom: var(--chrome-bottom, 2rem);
   display: flex;
   align-items: center;
   gap: 0.8rem;
@@ -119,7 +134,7 @@ main,
   position: fixed;
   z-index: 30;
   right: var(--pad);
-  bottom: 2rem;
+  bottom: var(--chrome-bottom, 2rem);
   display: flex;
   flex-direction: column;
   gap: 0.3rem;
@@ -155,7 +170,7 @@ main,
 /* Invisible left-rail dock for the gopher — clear of the headline */
 .network-origin {
   position: absolute;
-  left: clamp(1.25rem, 4vw, 3rem);
+  left: clamp(2.75rem, 6vw, 5rem);
   top: 42%;
   width: 1px;
   height: 1px;
@@ -165,7 +180,7 @@ main,
 .hero-intro {
   /* Leave a clear column for the origin station + route */
   width: min(46rem, 100%);
-  margin-left: clamp(5.5rem, 12vw, 9.5rem);
+  margin-left: clamp(7rem, 14vw, 11rem);
 }
 
 .hero-kicker {
@@ -527,9 +542,24 @@ main,
 }
 
 .footer-brand {
-  font-size: 1.1rem;
-  font-weight: 700;
-  letter-spacing: -0.02em;
+  --nav-logo-h: 1.85rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.footer-mark {
+  width: var(--nav-logo-h);
+  height: var(--nav-logo-h);
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.footer-wordmark {
+  height: calc(var(--nav-logo-h) * 0.82);
+  width: auto;
+  object-fit: contain;
+  flex-shrink: 0;
 }
 
 .footer-note {
@@ -631,11 +661,11 @@ main,
 
 @media (max-width: 600px) {
   .hero-intro {
-    margin-left: 3.25rem;
+    margin-left: 4.5rem;
   }
 
   .network-origin {
-    left: 1.1rem;
+    left: 2rem;
     top: 38%;
   }
 

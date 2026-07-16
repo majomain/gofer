@@ -1,6 +1,6 @@
-# Gopher
+# Gofer
 
-Marketing site for **Gopher** — a procurement agent AI for U.S. industrial operators.
+Marketing site for **Gofer** — a procurement agent AI for U.S. industrial operators.
 
 ## Design
 

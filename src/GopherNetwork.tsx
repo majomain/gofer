@@ -266,6 +266,7 @@ const BODY_PROFILE = [
 /* Holographic wireframe gopher: glowing edge lines over a smoked-glass fill —
    the agent rendered as living blueprint, navigating its own schematic */
 function Gopher({ layout, scrollY }: { layout: Layout; scrollY: MotionValue<number> }) {
+  const { camera } = useThree();
   const root = useRef<THREE.Group>(null);
   const model = useRef<THREE.Group>(null);
   const frontLeft = useRef<THREE.Group>(null);
@@ -273,19 +274,20 @@ function Gopher({ layout, scrollY }: { layout: Layout; scrollY: MotionValue<numb
   const backLeft = useRef<THREE.Group>(null);
   const backRight = useRef<THREE.Group>(null);
   const heart = useRef<THREE.Mesh>(null);
+  const dockBurst = useRef<THREE.Mesh>(null);
   const point = useMemo(() => new THREE.Vector3(), []);
   const tangent = useMemo(() => new THREE.Vector3(), []);
+  const worldPos = useMemo(() => new THREE.Vector3(), []);
+  const lookTarget = useMemo(() => new THREE.Vector3(), []);
+  const up = useMemo(() => new THREE.Vector3(0, 1, 0), []);
   const yAxis = useMemo(() => new THREE.Vector3(0, 1, 0), []);
   const zAxis = useMemo(() => new THREE.Vector3(0, 0, 1), []);
   const qYaw = useMemo(() => new THREE.Quaternion(), []);
   const qTilt = useMemo(() => new THREE.Quaternion(), []);
+  const qRun = useMemo(() => new THREE.Quaternion(), []);
+  const qFace = useMemo(() => new THREE.Quaternion(), []);
   const qTarget = useMemo(() => new THREE.Quaternion(), []);
-  /* Landing pose: full-front direct address — head-on to the viewer */
-  const qStation = useMemo(
-    () =>
-      new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI),
-    [],
-  );
+  const lookMatrix = useMemo(() => new THREE.Matrix4(), []);
   const inkColor = useMemo(() => new THREE.Color(INK), []);
   const porcelainColor = useMemo(() => new THREE.Color(PORCELAIN), []);
   const phase = useRef(0);
@@ -296,6 +298,8 @@ function Gopher({ layout, scrollY }: { layout: Layout; scrollY: MotionValue<numb
   const facing = useRef(1);
   const stationMix = useRef(0);
   const tDisplay = useRef(-1);
+  const wasDocking = useRef(false);
+  const burstClock = useRef(10);
 
   const bodyGeom = useMemo(() => {
     const geom = new THREE.LatheGeometry(BODY_PROFILE, 16);
@@ -392,19 +396,22 @@ function Gopher({ layout, scrollY }: { layout: Layout; scrollY: MotionValue<numb
     const settled = scrollPace.current < 80;
     const shouldStation = atTop || (atNode && settled);
 
-    if (shouldStation && (atTop || nearDist < 80)) {
-      // Snap when firmly on a stop so the hero never sits in runner-profile
-      stationMix.current = Math.max(stationMix.current, 0.92);
-    }
+    // Arrive a touch slower than leave so the dock turn still reads
     stationMix.current = THREE.MathUtils.damp(
       stationMix.current,
       shouldStation ? 1 : 0,
-      shouldStation ? 5 : 8,
+      shouldStation ? 3.8 : 7,
       delta,
     );
     const mix = stationMix.current;
     STATION.index = nearIdx;
     STATION.mix = mix;
+
+    // Rising edge: kick the dock burst when a settle begins
+    const docking = mix > 0.2;
+    if (docking && !wasDocking.current) burstClock.current = 0;
+    wasDocking.current = docking;
+    burstClock.current += delta;
 
     const tTarget = THREE.MathUtils.lerp(t, tNode, mix);
     if (tDisplay.current < 0) tDisplay.current = tTarget;
@@ -413,68 +420,115 @@ function Gopher({ layout, scrollY }: { layout: Layout; scrollY: MotionValue<numb
     layout.curve.getPoint(tDisplay.current, point);
     layout.curve.getTangent(tDisplay.current, tangent);
 
-    const gait = Math.min(pace.current * 36 + 0.35, 1) * (1 - mix);
+    /* orientMix shapes the run → station turn; matMix holds the wireframe
+       a beat longer, then materializes in the second half of the dock. */
+    const orientMix = THREE.MathUtils.smoothstep(mix, 0.02, 0.72);
+    const turn = orientMix * orientMix * (3 - 2 * orientMix); // smoothstep curve
+    const matMix = THREE.MathUtils.smoothstep(mix, 0.18, 0.78);
+    const flourish = Math.sin(turn * Math.PI); // peaks mid-transition
 
+    const gait = Math.min(pace.current * 36 + 0.35, 1) * (1 - turn);
+
+    // Soft hop into the station during the turn
     root.current.position.copy(point);
-    root.current.position.y += Math.abs(Math.sin(stride)) * 0.09 * gait + 0.1;
+    root.current.position.y +=
+      Math.abs(Math.sin(stride)) * 0.09 * gait + 0.1 + flourish * 0.22;
 
-    /* Runner orientation while moving. Once stationed, snap to a true
-       camera-facing pose — do not slerp through the runner yaw, which was
-       leaving the hero (and other stops) stuck in profile. */
     if (facing.current === 1 && tangent.x < -0.12) facing.current = -1;
     else if (facing.current === -1 && tangent.x > 0.12) facing.current = 1;
 
-    if (mix > 0.2 || atTop) {
-      qTarget.copy(qStation);
-      // Hard-assign when fully docked so no stop can stick in profile
-      if (mix > 0.85 || atTop) root.current.quaternion.copy(qTarget);
-      else root.current.quaternion.slerp(qTarget, 1 - Math.exp(-12 * delta));
-    } else {
-      const alongX = Math.max(facing.current === 1 ? tangent.x : -tangent.x, 0.001);
-      const tilt = THREE.MathUtils.clamp(
-        Math.atan2(facing.current === 1 ? tangent.y : -tangent.y, alongX),
-        -1.1,
-        1.1,
-      );
-      qYaw.setFromAxisAngle(yAxis, facing.current === 1 ? -Math.PI / 2 : Math.PI / 2);
-      qTilt.setFromAxisAngle(zAxis, tilt);
-      qTarget.copy(qTilt).multiply(qYaw);
-      // Early blend toward front as docking begins
-      qTarget.slerp(qStation, THREE.MathUtils.smoothstep(mix, 0, 0.35));
-      root.current.quaternion.slerp(qTarget, 1 - Math.exp(-6 * delta));
-    }
+    // --- Runner quaternion (parallel to path) ---
+    const alongX = Math.max(facing.current === 1 ? tangent.x : -tangent.x, 0.001);
+    const tilt = THREE.MathUtils.clamp(
+      Math.atan2(facing.current === 1 ? tangent.y : -tangent.y, alongX),
+      -1.1,
+      1.1,
+    );
+    qYaw.setFromAxisAngle(yAxis, facing.current === 1 ? -Math.PI / 2 : Math.PI / 2);
+    qTilt.setFromAxisAngle(zAxis, tilt);
+    qRun.copy(qTilt).multiply(qYaw);
 
-    model.current.rotation.z = Math.sin(stride) * 0.045 * gait;
-    model.current.rotation.x = Math.sin(stride * 2) * 0.03 * gait;
+    // --- Station quaternion (head-on to camera). Camera-style lookAt aims
+    // local -Z at the target — and our nose is built on -Z. ---
+    root.current.getWorldPosition(worldPos);
+    lookTarget.set(camera.position.x, worldPos.y, camera.position.z);
+    lookMatrix.lookAt(worldPos, lookTarget, up);
+    qFace.setFromRotationMatrix(lookMatrix);
+
+    // Blend run → face with a slight yaw overshoot mid-turn
+    qTarget.slerpQuaternions(qRun, qFace, turn);
+    if (flourish > 0.01) {
+      qYaw.setFromAxisAngle(yAxis, flourish * 0.55 * facing.current);
+      qTarget.multiply(qYaw);
+    }
+    root.current.quaternion.slerp(qTarget, 1 - Math.exp(-10 * delta));
+
+    // Model stays upright in local space; gait fades as we turn to camera
+    model.current.rotation.set(
+      Math.sin(stride * 2) * 0.03 * gait,
+      0,
+      Math.sin(stride) * 0.045 * gait,
+    );
     if (frontLeft.current) frontLeft.current.rotation.x = Math.sin(stride) * 0.75 * gait;
     if (frontRight.current) frontRight.current.rotation.x = -Math.sin(stride) * 0.75 * gait;
     if (backLeft.current) backLeft.current.rotation.x = -Math.sin(stride) * 0.85 * gait;
     if (backRight.current) backRight.current.rotation.x = Math.sin(stride) * 0.85 * gait;
 
-    // Electronic shimmer + pulsing core in motion; solid porcelain at rest
+    // Materialize: wireframe holds, then porcelain fills through the turn
     const time = clock.elapsedTime;
-    fillMat.color.copy(inkColor).lerp(porcelainColor, mix);
-    fillMat.opacity = THREE.MathUtils.lerp(0.72, 1, mix);
-    lineMat.opacity =
+    fillMat.color.copy(inkColor).lerp(porcelainColor, matMix);
+    fillMat.opacity = THREE.MathUtils.lerp(0.72, 1, matMix);
+    // Brief brightness spike at the crest of the dock
+    const shimmer =
       (0.78 + Math.sin(time * 22) * 0.06 + Math.sin(time * 3.7) * 0.05) *
-      (1 - mix * 0.88);
+        (1 - matMix * 0.9) +
+      flourish * 0.35;
+    lineMat.opacity = shimmer;
     if (heart.current) {
-      const pulse = 1 + Math.sin(time * 4.2) * 0.16;
-      heart.current.scale.setScalar(pulse);
+      const pulse = 1 + Math.sin(time * 4.2) * 0.16 * (1 - matMix);
+      heart.current.scale.setScalar(pulse + flourish * 0.35);
       (heart.current.material as THREE.MeshBasicMaterial).opacity =
-        0.9 * (1 - mix);
+        0.9 * (1 - matMix) + flourish * 0.4;
     }
 
-    // Calm breathing while seated
-    const breath = 1 + Math.sin(time * 1.9) * 0.02 * mix;
-    model.current.scale.set(0.5, 0.5 * breath, 0.5);
+    // Scale: squash into the land, then calm breathing once seated
+    const landSquash = 1 + flourish * 0.14;
+    const breath = 1 + Math.sin(time * 1.9) * 0.02 * matMix;
+    model.current.scale.set(0.5 * landSquash, 0.5 * breath * (1 - flourish * 0.08), 0.5 * landSquash);
+
+    // Expanding dock ring — fires once per arrival
+    if (dockBurst.current) {
+      const life = burstClock.current;
+      const mat = dockBurst.current.material as THREE.MeshBasicMaterial;
+      if (life < 0.55) {
+        const k = life / 0.55;
+        dockBurst.current.scale.setScalar(0.4 + k * 2.4);
+        mat.opacity = (1 - k) * 0.7;
+        dockBurst.current.visible = true;
+      } else {
+        mat.opacity = 0;
+        dockBurst.current.visible = false;
+      }
+    }
   });
 
   return (
-    <Trail width={0.85} length={5} color={ACCENT} attenuation={(w) => w * w}>
-      <group ref={root}>
+    // Trail wraps an inner group so it can't interfere with root orientation
+    <group ref={root}>
+      {/* One-shot ring that expands when the gopher docks */}
+      <mesh ref={dockBurst} rotation={[Math.PI / 2, 0, 0]} visible={false}>
+        <torusGeometry args={[0.45, 0.012, 8, 48]} />
+        <meshBasicMaterial
+          color={ACCENT}
+          transparent
+          opacity={0}
+          toneMapped={false}
+          depthWrite={false}
+        />
+      </mesh>
+      <Trail width={0.85} length={5} color={ACCENT} attenuation={(w) => w * w}>
         <group ref={model} scale={0.5}>
-          {/* Unified body, nose toward -Z so lookAt follows the route */}
+          {/* Unified body, nose toward -Z */}
           <mesh geometry={bodyGeom} material={fillMat} renderOrder={1} />
           <lineSegments geometry={bodyEdges} material={lineMat} renderOrder={2} />
 
@@ -505,8 +559,8 @@ function Gopher({ layout, scrollY }: { layout: Layout; scrollY: MotionValue<numb
             </mesh>
           ))}
 
-          {/* Eyes — sclera + pupil on the snout, facing -Z (toward camera
-              when stationed). Circles default to +Z, so they are flipped. */}
+          {/* Eyes — sclera + pupil on the snout (-Z). Circles default to +Z,
+              so they are flipped to face outward. */}
           {[-0.2, 0.2].map((x) => (
             <group key={x} position={[x, 0.32, -0.88]} rotation={[0, Math.PI, 0]}>
               <mesh renderOrder={3}>
@@ -564,8 +618,8 @@ function Gopher({ layout, scrollY }: { layout: Layout; scrollY: MotionValue<numb
             <lineSegments geometry={tailEdges} material={lineMat} renderOrder={2} />
           </group>
         </group>
-      </group>
-    </Trail>
+      </Trail>
+    </group>
   );
 }
 

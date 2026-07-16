@@ -1,7 +1,11 @@
 import { motion, useScroll, useSpring, useTransform } from "framer-motion";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import "./App.css";
 import { GopherNetwork } from "./GopherNetwork";
+import { useStationSnap } from "./useStationSnap";
+
+const CHROME_BASE_BOTTOM = 32; /* 2rem — matches fixed HUD resting offset */
+const CHROME_FOOTER_GAP = 24; /* keep HUD clear of the footer top edge */
 
 const ease = [0.16, 1, 0.3, 1] as const;
 
@@ -68,33 +72,37 @@ const steps = [
   {
     num: "01",
     title: "Connect your spend",
-    copy: "Import catalogs, vendor lists, and recent POs. Gopher learns your specs, constraints, and approved suppliers.",
+    copy: "Import catalogs, vendor lists, and recent POs. Gofer learns your specs, constraints, and approved suppliers.",
   },
   {
     num: "02",
     title: "Issue the need",
-    copy: "Describe the part, the qty, the date. Gopher drafts the RFQ, reaches suppliers, and compares responses in one thread.",
+    copy: "Describe the part, the qty, the date. Gofer drafts the RFQ, reaches suppliers, and compares responses in one thread.",
   },
   {
     num: "03",
     title: "Buy with confidence",
-    copy: "Review a clear recommendation. Approve once. Gopher places the order and watches it through to receipt.",
+    copy: "Review a clear recommendation. Approve once. Gofer places the order and watches it through to receipt.",
   },
 ];
 
 function App() {
   const { scrollY, scrollYProgress } = useScroll();
+  // Tight spring so station snaps and the 3D gopher stay in lockstep
   const smoothScrollY = useSpring(scrollY, {
-    stiffness: 60,
-    damping: 20,
-    mass: 0.4,
-    restDelta: 0.5,
+    stiffness: 140,
+    damping: 32,
+    mass: 0.22,
+    restDelta: 0.25,
   });
   const introOpacity = useTransform(scrollYProgress, [0, 0.02, 0.08], [1, 1, 0]);
   const introY = useTransform(scrollYProgress, [0, 0.08], [0, -60]);
   const railScale = useTransform(scrollYProgress, [0, 1], [0, 1]);
 
+  useStationSnap();
+
   const [activeNode, setActiveNode] = useState(0);
+  const footerRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     const els = Array.from(document.querySelectorAll("[data-network-node]"));
@@ -110,13 +118,47 @@ function App() {
     return () => observer.disconnect();
   }, []);
 
+  /* Lift fixed chrome above the footer once it enters the viewport */
+  useEffect(() => {
+    const footer = footerRef.current;
+    if (!footer) return;
+
+    const updateChromeBottom = () => {
+      const overlap = Math.max(0, window.innerHeight - footer.getBoundingClientRect().top);
+      const bottom = Math.max(CHROME_BASE_BOTTOM, overlap + CHROME_FOOTER_GAP);
+      document.documentElement.style.setProperty("--chrome-bottom", `${bottom}px`);
+    };
+
+    updateChromeBottom();
+    window.addEventListener("scroll", updateChromeBottom, { passive: true });
+    window.addEventListener("resize", updateChromeBottom);
+    return () => {
+      window.removeEventListener("scroll", updateChromeBottom);
+      window.removeEventListener("resize", updateChromeBottom);
+      document.documentElement.style.removeProperty("--chrome-bottom");
+    };
+  }, []);
+
   return (
     <div className="page">
       <GopherNetwork scrollY={smoothScrollY} />
 
       <header className="nav">
-        <a className="nav-brand" href="#top" aria-label="Gopher home">
-          Gopher
+        <a className="nav-brand" href="#top" aria-label="Gofer home">
+          <img
+            className="nav-mark"
+            src="/logo.svg"
+            alt=""
+            width={22}
+            height={22}
+          />
+          <img
+            className="nav-wordmark"
+            src="/gofer-wordmark.png"
+            alt="Gofer"
+            width={120}
+            height={36}
+          />
         </a>
         <nav className="nav-links" aria-label="Primary">
           <a href="#problem">Problem</a>
@@ -200,7 +242,7 @@ function App() {
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.9, delay: 0.24, ease }}
             >
-              Gopher finds the route from need to dock — across every supplier,
+              Gofer finds the route from need to dock — across every supplier,
               marketplace, quote, and constraint. Follow it down.
             </motion.p>
             <motion.div
@@ -213,7 +255,7 @@ function App() {
                 Request access
               </a>
               <a className="btn-ghost" href="#problem">
-                Follow the gopher
+                Follow the gofer
                 <span aria-hidden="true">↓</span>
               </a>
             </motion.div>
@@ -277,7 +319,7 @@ function App() {
                 A procurement agent that works the night shift.
               </h2>
               <p className="lede">
-                Gopher sources, negotiates, and tracks industrial purchases so
+                Gofer sources, negotiates, and tracks industrial purchases so
                 your team spends time on exceptions — not inboxes.
               </p>
             </motion.div>
@@ -396,11 +438,11 @@ function App() {
               </h2>
               <p className="lede">
                 We’re onboarding U.S. manufacturers and industrial operators.
-                Tell us how you buy today — we’ll show you what Gopher changes.
+                Tell us how you buy today — we’ll show you what Gofer changes.
               </p>
               <a
                 className="btn-primary"
-                href="mailto:hello@gopher.ai?subject=Gopher%20access%20request"
+                href="mailto:hello@gofer.ai?subject=Gofer%20access%20request"
               >
                 Request access
               </a>
@@ -409,17 +451,32 @@ function App() {
         </section>
       </main>
 
-      <footer className="footer">
+      <footer className="footer" ref={footerRef}>
         <div className="footer-inner">
-          <p className="footer-brand">Gopher</p>
+          <p className="footer-brand">
+            <img
+              className="footer-mark"
+              src="/logo.svg"
+              alt=""
+              width={22}
+              height={22}
+            />
+            <img
+              className="footer-wordmark"
+              src="/gofer-wordmark.png"
+              alt="Gofer"
+              width={120}
+              height={36}
+            />
+          </p>
           <p className="footer-note">
             Procurement agent AI for industrial operators.
             <br />
             Built in the United States.
           </p>
           <div className="footer-meta">
-            <span>© {new Date().getFullYear()} Gopher</span>
-            <a href="mailto:hello@gopher.ai">hello@gopher.ai</a>
+            <span>© {new Date().getFullYear()} Gofer</span>
+            <a href="mailto:hello@gofer.ai">hello@gofer.ai</a>
           </div>
         </div>
       </footer>
