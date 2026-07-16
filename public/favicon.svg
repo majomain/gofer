@@ -1,22 +1,22 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
-  <rect width="32" height="32" rx="7" fill="#030303"/>
-  <svg x="2.5" y="2.5" width="27" height="27" viewBox="0 0 64 64">
-    <defs>
-      <clipPath id="ear-top">
-        <rect x="0" y="0" width="64" height="22"/>
-      </clipPath>
-    </defs>
-    <path fill="#0099ff" d="M16 22 H48 L56 34 L48 48 L32 58 L16 48 L8 34 Z"/>
-    <g clip-path="url(#ear-top)" fill="#0099ff">
-      <circle cx="24" cy="22" r="7"/>
-      <circle cx="40" cy="22" r="7"/>
-    </g>
-    <path fill="#0077cc" d="M10 38 H54 L48 48 L32 58 L16 48 Z"/>
-    <circle cx="24" cy="36" r="5.5" fill="#f4f9ff"/>
-    <circle cx="40" cy="36" r="5.5" fill="#f4f9ff"/>
-    <circle cx="24" cy="36" r="2.4" fill="#030303"/>
-    <circle cx="40" cy="36" r="2.4" fill="#030303"/>
-    <rect x="28.2" y="44" width="3.2" height="6.5" rx="0.4" fill="#f4f9ff"/>
-    <rect x="32.6" y="44" width="3.2" height="6.5" rx="0.4" fill="#f4f9ff"/>
-  </svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="8 15 48 43" fill="none">
+  <defs>
+    <clipPath id="ear-top">
+      <rect x="0" y="0" width="64" height="22"/>
+    </clipPath>
+  </defs>
+  <path
+    fill="#0099ff"
+    d="M16 22 H48 L56 34 L48 48 L32 58 L16 48 L8 34 Z"
+  />
+  <g clip-path="url(#ear-top)" fill="#0099ff">
+    <circle cx="24" cy="22" r="7"/>
+    <circle cx="40" cy="22" r="7"/>
+  </g>
+  <path fill="#0077cc" d="M10 38 H54 L48 48 L32 58 L16 48 Z"/>
+  <circle cx="24" cy="36" r="5.5" fill="#f4f9ff"/>
+  <circle cx="40" cy="36" r="5.5" fill="#f4f9ff"/>
+  <circle cx="24" cy="36" r="2.4" fill="#030303"/>
+  <circle cx="40" cy="36" r="2.4" fill="#030303"/>
+  <rect x="28.2" y="44" width="3.2" height="6.5" rx="0.4" fill="#f4f9ff"/>
+  <rect x="32.6" y="44" width="3.2" height="6.5" rx="0.4" fill="#f4f9ff"/>
 </svg>
